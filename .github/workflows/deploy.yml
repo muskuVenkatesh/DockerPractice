@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+    paths:
+      - "day-03 ECR & ECS/**"
+      - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
 env:
@@ -13,6 +16,7 @@ env:
   ECS_SERVICE: lms-service
   ECS_TASK_DEFINITION: lms-task
   CONTAINER_NAME: lms-container
+  APP_DIR: "day-03 ECR & ECS"
 
 jobs:
   build-and-deploy:
@@ -28,8 +32,10 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
+          cache-dependency-path: "day-03 ECR & ECS/pom.xml"
 
       - name: Build and test WAR with Maven
+        working-directory: ${{ env.APP_DIR }}
         run: mvn -B clean package
 
       - name: Configure AWS credentials
@@ -45,6 +51,7 @@ jobs:
 
       - name: Build, tag, and push Docker image to ECR
         id: build-image
+        working-directory: ${{ env.APP_DIR }}
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_TAG: ${{ github.sha }}
