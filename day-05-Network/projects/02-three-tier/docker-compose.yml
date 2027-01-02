@@ -1,0 +1,71 @@
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: p2-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./php:/var/www/html:ro
+    depends_on:
+      - php
+    networks:
+      frontend-net:
+        aliases:
+          - web
+
+  php:
+    build: ./php
+    container_name: p2-php
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: shopdb
+      DB_USER: appuser
+      DB_PASS: apppass
+    volumes:
+      - ./php:/var/www/html:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      frontend-net:
+        aliases:
+          - app
+      backend-net:
+        aliases:
+          - app-backend
+
+  mysql:
+    image: mysql:8.0
+    container_name: p2-mysql
+    environment:
+      MYSQL_DATABASE: shopdb
+      MYSQL_USER: appuser
+      MYSQL_PASSWORD: apppass
+      MYSQL_ROOT_PASSWORD: rootpass
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - p2-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prootpass"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    # No host ports published — database is strictly isolated!
+    networks:
+      backend-net:
+        aliases:
+          - db
+
+networks:
+  frontend-net:
+    driver: bridge
+    name: p2_frontend
+  backend-net:
+    driver: bridge
+    name: p2_backend
+    internal: true
+
+volumes:
+  p2-mysql-data:

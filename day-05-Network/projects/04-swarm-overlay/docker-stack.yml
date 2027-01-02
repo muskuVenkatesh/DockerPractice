@@ -1,0 +1,40 @@
+services:
+  web:
+    image: nginx:alpine
+    ports:
+      - "8095:80"
+    networks:
+      - edge-overlay
+      - app-overlay
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+
+  api:
+    image: hashicorp/http-echo:1.0
+    command: ["-listen=:5678", "-text=hello from swarm overlay api"]
+    networks:
+      - app-overlay
+    deploy:
+      replicas: 3
+      endpoint_mode: vip
+
+  tester:
+    image: alpine
+    command: ["sleep", "3600"]
+    networks:
+      - app-overlay
+    deploy:
+      replicas: 1
+
+networks:
+  edge-overlay:
+    driver: overlay
+    attachable: true
+  app-overlay:
+    driver: overlay
+    attachable: true
+    internal: true
+    driver_opts:
+      encrypted: "true"

@@ -1,0 +1,107 @@
+services:
+  gateway:
+    image: nginx:alpine
+    container_name: p3-gateway
+    ports:
+      - "8090:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+      - auth
+    networks:
+      frontend-net:
+        aliases:
+          - edge
+
+  api:
+    build: ./api
+    container_name: p3-api
+    environment:
+      AUTH_URL: http://auth-svc:5001/verify
+      REDIS_HOST: cache
+      REDIS_PORT: "6379"
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: microdb
+      DB_USER: microuser
+      DB_PASS: micropass
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      auth:
+        condition: service_started
+    networks:
+      frontend-net:
+        aliases:
+          - api-svc
+      backend-net:
+        aliases:
+          - api-internal
+
+  auth:
+    build: ./auth
+    container_name: p3-auth
+    environment:
+      REDIS_HOST: cache
+      REDIS_PORT: "6379"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      frontend-net:
+        aliases:
+          - auth-svc
+      backend-net:
+        aliases:
+          - auth-internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: p3-redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    # Isolated: no host ports, no internet access
+    networks:
+      backend-net:
+        aliases:
+          - cache
+
+  mysql:
+    image: mysql:8.0
+    container_name: p3-mysql
+    environment:
+      MYSQL_DATABASE: microdb
+      MYSQL_USER: microuser
+      MYSQL_PASSWORD: micropass
+      MYSQL_ROOT_PASSWORD: rootpass
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - p3-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prootpass"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    # Isolated: no host ports, no internet access
+    networks:
+      backend-net:
+        aliases:
+          - db
+
+networks:
+  frontend-net:
+    driver: bridge
+    name: p3_frontend
+  backend-net:
+    driver: bridge
+    name: p3_backend
+    internal: true
+
+volumes:
+  p3-mysql-data:
